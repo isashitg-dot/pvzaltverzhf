@@ -146,6 +146,38 @@
       "verification": "adds to +0x3c8 ('spr' in PlayerInfo save schema); called by 21SproutsAwardFulfiller and 17PresentTypeSprout",
       "used_by": "Add 50 Sprouts",
       "status": "verified"
+    },
+    "PlayerInfo::AddTickets": {
+      "va": "0x123e870",
+      "file_offset": "0x123e870",
+      "signature": "void(PlayerInfo*, int, bool)",
+      "verification": "adds to +0x130 ('t'); called by 21TicketsAwardFulfiller and Board::OnCollectableCollected (0xa9c5cc). Shown in AltverZ as Iron Hands (assumed, see report)",
+      "used_by": "Iron Hands Multiplier, Add 100 Iron Hands",
+      "status": "verified"
+    },
+    "Collectable::Update": {
+      "va": "0x64f0fc",
+      "file_offset": "0x64f0fc",
+      "signature": "void(Collectable*)",
+      "verification": "11Collectable vtable slot 0xe8, shared by all Collectable* subclasses",
+      "used_by": "Auto-Collect",
+      "status": "verified"
+    },
+    "Collectable::Activate": {
+      "va": "0x64f998",
+      "file_offset": "0x64f998",
+      "signature": "void(Collectable*)",
+      "verification": "vtable slot 0x198; fires the delegate that Board init (0xa99d24) binds to Board::OnCollectableCollected 0xa9c5cc",
+      "used_by": "Auto-Collect (called, not hooked)",
+      "status": "verified"
+    },
+    "Board::OnCollectableCollected": {
+      "va": "0xa9c5cc",
+      "file_offset": "0xa9c5cc",
+      "signature": "void(Board*, Collectable*)",
+      "verification": "bails if flags&0x40; sets collected flag 0x20 (0x650034); awards sun/coins/gems/tickets/keys; starts move to bank (0x650be8)",
+      "used_by": "reference only",
+      "status": "verified"
     }
   },
   "globals": {
@@ -192,15 +224,23 @@
     "PlayerInfo.coins(c)": "0x124",
     "PlayerInfo.gems(g)": "0x12c",
     "PlayerInfo.mints(m)": "0x134",
-    "PlayerInfo.sprouts(spr)": "0x3c8"
+    "PlayerInfo.sprouts(spr)": "0x3c8",
+    "PlayerInfo.tickets(t) / Iron Hands": "0x130",
+    "Collectable.flags": "0x88 (0x10 destroying, 0x20 collected, 0x40 not collectable)",
+    "Collectable.state": "0x90 (1 = collected)",
+    "Collectable.moveState": "0x168 (1 fall, 3/4/5 scripted moves)"
   },
   "omitted": {
     "Global Game Speed": "no verified site that advances TimeMgr.now/dt; the built-in fast-forward tween (Board+0x548) feeds code we could not pin down",
-    "Auto-Collect Sun & Coins": "Collectable collect entry point not verified to >=95% (vtable 0x188 overrides only spawn effects)",
     "Plant Everywhere": "Board::CanPlantAt not located",
     "100% Shovel Refund": "shovel refund function not located",
     "Instant Win Level": "0xab0774 is called by 8 win paths (ZombiesDeadWinCon, VictoryOutroModule) but ignores the Board argument and only runs a post-victory sweep; not a verified WinLevel",
     "Unlock All Plants & Costumes": "HasPlant/HasCostume not located"
   },
-  "libSnowie_hooks": "64 distinct libPVZ2.so targets extracted from libSnowie.so call sites of its hook wrapper 0xc0a7c -> A64HookFunction; see modmenu_src/tools/re/snowie_hooks.json"
+  "libSnowie_hooks": "64 distinct libPVZ2.so targets extracted from libSnowie.so call sites of its hook wrapper 0xc0a7c -> A64HookFunction; see modmenu_src/tools/re/snowie_hooks.json",
+  "libSnowie_overlaps": {
+    "note": "libSnowie.so (.init_array 0xaf2d8) hooks 0x12738f0 Plant::Update and 0x1278a14 Plant::TakeDamage (dynamic target 0x127897c+0x98). And64InlineHook writes one B when near and resumes at target+4; a second inline patch there crashed v1 in-level. v2 detects the patch and hooks Snowie's replacement instead.",
+    "Plant::Update": "0x12738f0 -> libSnowie 0x90e14",
+    "Plant::TakeDamage": "0x1278a14 -> libSnowie 0xad044"
+  }
 }
