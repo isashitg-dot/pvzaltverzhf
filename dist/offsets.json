@@ -1,0 +1,206 @@
+{
+  "target": {
+    "game": "Plants vs. Zombies 2: AltverZ 1.8.3f",
+    "package": "com.ea.game.pvz2_auz",
+    "versionName": "8.3.0",
+    "versionCode": 675,
+    "launcher_activity": "com.popcap.PvZ2.PvZ2GameActivity",
+    "abi": "arm64-v8a",
+    "library": "libPVZ2.so",
+    "gnu_build_id": "e90f9fb3dc4d00f52cbf1e4d7cc9225c115983f2",
+    "note": "p_vaddr of first PT_LOAD is 0, so VA == file offset for .text/.rodata"
+  },
+  "functions": {
+    "Board::Update": {
+      "va": "0xab6064",
+      "file_offset": "0xab6064",
+      "signature": "void(Board*)",
+      "verification": "RTTI 5Board vtable slot 0x108; switch on m_boardState(+0xe0, reflection); frame counter; pause early-out",
+      "used_by": "per-frame game-thread dispatcher, Infinite Plant Food, button actions",
+      "status": "verified"
+    },
+    "Board::AddSun": {
+      "va": "0xaa4070",
+      "file_offset": "0xaa4070",
+      "signature": "void(Board*, int amount)",
+      "verification": "disasm: m_sunCurrency(+0x184) = min(max, sun+amount); fires sun-changed delegate",
+      "used_by": "Sun Multiplier",
+      "status": "verified"
+    },
+    "Board::SpendSun": {
+      "va": "0xabae38",
+      "file_offset": "0xabae38",
+      "signature": "bool(Board*, int amount)",
+      "verification": "disasm: if sun+bonus < amount -> not-enough flash, return false; else sun -= amount, fire delegates, return true",
+      "used_by": "Free Planting",
+      "status": "verified"
+    },
+    "Board::HasEnoughSun": {
+      "va": "0xabaf74",
+      "file_offset": "0xabaf74",
+      "signature": "bool(Board*, int cost)",
+      "verification": "disasm: return sun + bonus(0xaa35e4) >= cost",
+      "used_by": "Free Planting",
+      "status": "verified"
+    },
+    "SeedPacket::GetCooldownDuration": {
+      "va": "0x12275bc",
+      "file_offset": "0x12275bc",
+      "signature": "float(SeedPacket*)",
+      "verification": "RTTI 10SeedPacket vtable slot 0x1b8; result added to TimeMgr.now and stored to m_cooldownEndTime by StartCooldown(0x1229474)",
+      "used_by": "Seed Recharge Speed, Instant Recharge",
+      "status": "verified"
+    },
+    "SeedPacket::UpdateCooldown": {
+      "va": "0x12294f4",
+      "file_offset": "0x12294f4",
+      "signature": "void(SeedPacket*)",
+      "verification": "vtable slot 0x130; if TimeMgr.now >= m_cooldownEndTime(+0x1c4) -> SetState(2 ready)",
+      "used_by": "Instant Recharge",
+      "status": "verified"
+    },
+    "SeedPacket::UpdateAffordable": {
+      "va": "0x1227df4",
+      "file_offset": "0x1227df4",
+      "signature": "void(SeedPacket*, int sun)",
+      "verification": "vtable slot 0x198 tail-calls it with Board.m_sunCurrency; sets m_packetFlags(+0x1c0) bit0 = cost<=sun",
+      "used_by": "Free Planting (UI state)",
+      "status": "verified"
+    },
+    "Zombie::TakeDamage": {
+      "va": "0xc43b90",
+      "file_offset": "0xc43b90",
+      "signature": "void(Zombie*, const DamageInfo*)",
+      "verification": "RTTI 6Zombie vtable slot 0x118 (BoardEntity base = ret); resistances via vtbl 0x1b8; splits damage between m_armor(+0x218) and body (0xc450bc: m_hitpoints(+0x178) -= DamageInfo.damage(+8))",
+      "used_by": "Damage Multiplier, One Hit Kill, Kill All Zombies",
+      "status": "verified"
+    },
+    "Zombie::TakeBodyDamage": {
+      "va": "0xc450bc",
+      "file_offset": "0xc450bc",
+      "signature": "void(Zombie*, const DamageInfo*)",
+      "verification": "called only from Zombie::TakeDamage; subtracts from m_hitpoints and runs death path",
+      "used_by": "reference only (not hooked)",
+      "status": "verified"
+    },
+    "Zombie::Update": {
+      "va": "0xc3d7a0",
+      "file_offset": "0xc3d7a0",
+      "signature": "void(Zombie*)",
+      "verification": "RTTI 6Zombie vtable slot 0xe8; m_elapsedTimeInState(+0x160,double) += scale * TimeMgr.dt(+0x28)",
+      "used_by": "Zombie Speed, Kill All Zombies",
+      "status": "verified"
+    },
+    "Plant::TakeDamage": {
+      "va": "0x1278a14",
+      "file_offset": "0x1278a14",
+      "signature": "void(Plant*, DamageInfo&)",
+      "verification": "RTTI 5Plant vtable slot 0x118; skips during plant food (+0x128); m_PlantHealth(+0xa4) -= DamageInfo.damage(+8); m_lastDamageType(+0xb0) = DamageInfo.flags(+0x10)",
+      "used_by": "God Mode",
+      "status": "verified"
+    },
+    "Plant::Update": {
+      "va": "0x12738f0",
+      "file_offset": "0x12738f0",
+      "signature": "void(Plant*)",
+      "verification": "RTTI 5Plant vtable slot 0xe8 (same slot as Zombie::Update); also hooked by libSnowie.so (hook 0x90e14) -> Dobby chains over Snowie's patch",
+      "used_by": "Plant Action Speed",
+      "status": "verified"
+    },
+    "PlayerInfo::AddCoins": {
+      "va": "0x123e734",
+      "file_offset": "0x123e734",
+      "signature": "void(PlayerInfo*, int)",
+      "verification": "adds to +0x124 ('c'); callers owned by 19CoinsAwardFulfiller and 15PresentTypeCoin vtables",
+      "used_by": "Coin Multiplier, Add 50,000 Coins",
+      "status": "verified"
+    },
+    "PlayerInfo::SpendCoins": {
+      "va": "0x123e78c",
+      "file_offset": "0x123e78c",
+      "signature": "void(PlayerInfo*, int)",
+      "verification": "+0x124 -= min(coins, amount); delegate with negative delta",
+      "used_by": "Free Shop",
+      "status": "verified"
+    },
+    "PlayerInfo::AddGems": {
+      "va": "0x1240514",
+      "file_offset": "0x1240514",
+      "signature": "void(PlayerInfo*, int, bool)",
+      "verification": "adds to +0x12c ('g'); callers owned by 18GemsAwardFulfiller and 33TutorialGrantUnusedFakeGemsAction",
+      "used_by": "Add 500 Gems",
+      "status": "verified"
+    },
+    "PlayerInfo::SpendGems": {
+      "va": "0x12405fc",
+      "file_offset": "0x12405fc",
+      "signature": "void(PlayerInfo*, int)",
+      "verification": "+0x12c -= min(gems, amount); callers owned by 11SeedChooser, 17PointOfLossModule",
+      "used_by": "Free Shop",
+      "status": "verified"
+    },
+    "PlayerInfo::AddSprouts": {
+      "va": "0x1245590",
+      "file_offset": "0x1245590",
+      "signature": "void(PlayerInfo*, int)",
+      "verification": "adds to +0x3c8 ('spr' in PlayerInfo save schema); called by 21SproutsAwardFulfiller and 17PresentTypeSprout",
+      "used_by": "Add 50 Sprouts",
+      "status": "verified"
+    }
+  },
+  "globals": {
+    "TimeMgr*": {
+      "va": "0x256a010",
+      "layout": {
+        "now": "+0x24 float",
+        "dt": "+0x28 float"
+      },
+      "verification": "lazy-init with vtable 7TimeMgr (0x23774e8); Zombie::Update multiplies +0x28 into elapsed time; SeedPacket compares +0x24 with cooldown end"
+    },
+    "PlayerInfoMgr*": {
+      "va": "0x2569fa8",
+      "layout": {
+        "GetPlayerInfo": "vtbl+0x18"
+      },
+      "verification": "Board reward code (0xa9cad4) loads it, calls vtbl[0x18], then PlayerInfo::AddCoins"
+    },
+    "LawnApp*": {
+      "va": "GOT 0x2511918",
+      "layout": {
+        "board": "+0x9a8"
+      },
+      "verification": "used by Board/SeedPacket code to reach Board"
+    }
+  },
+  "fields": {
+    "Board.m_sunCurrency": "0x184 int",
+    "Board.m_plantfoodCount": "0x140 int",
+    "Board.m_boardState": "0xe0",
+    "Board.m_fastForwardState": "0x4f8",
+    "SeedPacket.m_cooldownEndTime": "0x1c4 float",
+    "SeedPacket.m_packetFlags": "0x1c0",
+    "SeedPacket.m_plantType": "0x1a0",
+    "Zombie.m_hitpoints": "0x178 float",
+    "Zombie.m_maxHitpoints": "0x17c float",
+    "Zombie.m_armor": "0x218",
+    "Plant.m_PlantHealth": "0xa4 float",
+    "Plant.m_launchTime": "0xd0 float",
+    "Plant.m_isInPlantFoodState": "0x128 bool",
+    "DamageInfo.damage": "0x8 float",
+    "DamageInfo.flags": "0x10 u64",
+    "DamageInfo.size": "0x80 (zero-initialisable)",
+    "PlayerInfo.coins(c)": "0x124",
+    "PlayerInfo.gems(g)": "0x12c",
+    "PlayerInfo.mints(m)": "0x134",
+    "PlayerInfo.sprouts(spr)": "0x3c8"
+  },
+  "omitted": {
+    "Global Game Speed": "no verified site that advances TimeMgr.now/dt; the built-in fast-forward tween (Board+0x548) feeds code we could not pin down",
+    "Auto-Collect Sun & Coins": "Collectable collect entry point not verified to >=95% (vtable 0x188 overrides only spawn effects)",
+    "Plant Everywhere": "Board::CanPlantAt not located",
+    "100% Shovel Refund": "shovel refund function not located",
+    "Instant Win Level": "0xab0774 is called by 8 win paths (ZombiesDeadWinCon, VictoryOutroModule) but ignores the Board argument and only runs a post-victory sweep; not a verified WinLevel",
+    "Unlock All Plants & Costumes": "HasPlant/HasCostume not located"
+  },
+  "libSnowie_hooks": "64 distinct libPVZ2.so targets extracted from libSnowie.so call sites of its hook wrapper 0xc0a7c -> A64HookFunction; see modmenu_src/tools/re/snowie_hooks.json"
+}
