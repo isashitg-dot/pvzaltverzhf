@@ -30,6 +30,27 @@ The mod refuses to install hooks if the running `libPVZ2.so` has another build-i
 5. **Ownership check.** Caller functions were mapped to the RTTI classes whose vtables contain them. For example,
    `CoinsAwardFulfiller` calls `0x123e734`, so `0x123e734` is `AddCoins`.
 
+## v2 crash fix: hooks shared with libSnowie.so
+
+v1 crashed after the player pressed Play. Cause: two of the mod's targets are also hooked by `libSnowie.so`.
+
+| Function | VA | libSnowie replacement |
+|---|---|---|
+| `Plant::Update` | `0x12738f0` | `0x90e14` |
+| `Plant::TakeDamage` | `0x1278a14` (computed in Snowie as `0x127897c + 0x98`) | `0xad044` |
+
+Snowie installs its hooks from an `.init_array` constructor (`0xaf2d8`) with And64InlineHook. When the
+replacement is within ±128 MB, it writes a single `B` and its trampoline resumes at `target+4`
+(`libSnowie 0xb8f90: add x1, x19, #4`). Otherwise it writes `[NOP] LDR X17,#8; BR X17; .quad`
+(constant at `libSnowie 0x27ee8`). v1's Dobby patch overwrote `target+4..+16`. So the first time Snowie
+called its original, execution landed inside Dobby's patch and the game crashed. This happens as soon
+as a plant updates in a level.
+
+v2 reads the first instruction of every target before it hooks. If it finds either And64InlineHook pattern,
+it hooks the destination (Snowie's replacement) instead. The resulting chain is
+game → Snowie stub → mod hook → Snowie logic → original. All other targets are not Snowie targets
+(64 static + 6 dynamic targets checked).
+
 ## Verified functions (hooked or called)
 
 | Function | VA | Signature (AAPCS64) | Evidence |
@@ -50,6 +71,9 @@ The mod refuses to install hooks if the running `libPVZ2.so` has another build-i
 | `PlayerInfo::AddGems` | `0x1240514` | `void(PlayerInfo*, int, bool)` | field `g @+0x12c`; callers: `GemsAwardFulfiller`, `TutorialGrantUnusedFakeGemsAction` |
 | `PlayerInfo::SpendGems` | `0x12405fc` | `void(PlayerInfo*, int)` | callers: `SeedChooser`, `PointOfLossModule` |
 | `PlayerInfo::AddSprouts` | `0x1245590` | `void(PlayerInfo*, int)` | field `spr @+0x3c8`; callers: `SproutsAwardFulfiller`, `PresentTypeSprout` |
+| `PlayerInfo::AddTickets` ("Iron Hands") | `0x123e870` | `void(PlayerInfo*, int, bool)` | field `t @+0x130`; callers: `TicketsAwardFulfiller`, `Board::OnCollectableCollected` |
+| `Collectable::Update` | `0x64f0fc` | `void(Collectable*)` | slot `0xe8`, shared by every `Collectable*` class |
+| `Collectable::Activate` | `0x64f998` | `void(Collectable*)` | slot `0x198`; fires the delegate that `Board` init (`0xa99d24`) binds to `Board::OnCollectableCollected 0xa9c5cc` |
 
 `DamageInfo` layout: `+0x0` source pointer (read only when `flags & 5` at byte `+0x12`, null-checked), `+0x8 float damage`,
 `+0x10 u64 flags`, then several `std::vector`s up to `0x80`. The game builds a zero-initialised `DamageInfo` itself
@@ -74,12 +98,13 @@ the Dobby trampoline region is safe.
 | Zombie Speed 0–5x | `Zombie::Update`: `TimeMgr.dt` scaled for the call (0 = freeze) | ✅ |
 | Global Game Speed | — | ⛔ omitted (no verified time-advance site) |
 | Free Planting | `HasEnoughSun → true`, `SpendSun(0)`, `UpdateAffordable(sun = INT_MAX)` | ✅ |
-| Auto-Collect | — | ⛔ omitted |
+| Auto-Collect | `Collectable::Update`: if flags have none of `0x10/0x20/0x40`, `state != 1` and `moveState < 3`, call `vtbl[0x198]` (same path as a tap) | ✅ |
 | God Mode | `Plant::TakeDamage` returns early | ✅ (paths that destroy plants without damage, for example instant kills, are not blocked) |
 | Infinite Plant Food | `Board.m_plantfoodCount` refilled to 3 every frame in `Board::Update` | ✅ |
 | Plant Everywhere / 100% Shovel Refund | — | ⛔ omitted |
 | Kill All Zombies | button → 0.25 s window; each `Zombie::Update` applies a zeroed `DamageInfo` with lethal damage | ✅ |
 | Instant Win Level | — | ⛔ omitted (candidate `0xab0774` not proven) |
+| Iron Hands Multiplier 1–20x / Add 100 Iron Hands | `PlayerInfo::AddTickets` amount × m; button calls it on the game thread | ✅ (Iron Hands = tickets, assumed: the name is only in the OBB) |
 | Coin Multiplier 1–20x | `PlayerInfo::AddCoins` amount × m | ✅ |
 | Add 50,000 Coins / 500 Gems / 50 Sprouts | button → `Board::Update` calls `AddCoins` / `AddGems(…, true)` / `AddSprouts` | ✅ (runs on the next in-level frame) |
 | Free Shop / Spend Gems = 0 | `SpendGems(0)`, `SpendCoins(0)` | ✅ (shop affordability checks still apply) |

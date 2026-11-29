@@ -50,5 +50,14 @@ static constexpr uintptr_t PlayerInfo_SpendCoins    = 0x123e78c; // void(PlayerI
 static constexpr uintptr_t PlayerInfo_AddGems       = 0x1240514; // void(PlayerInfo*, int, bool)
 static constexpr uintptr_t PlayerInfo_SpendGems     = 0x12405fc; // void(PlayerInfo*, int)
 static constexpr uintptr_t PlayerInfo_AddSprouts    = 0x1245590; // void(PlayerInfo*, int)
+// Tickets (save key 't' @ +0x130). AltverZ shows this currency as "Iron Hands".
+static constexpr uintptr_t PlayerInfo_AddTickets    = 0x123e870; // void(PlayerInfo*, int, bool)
+
+// ---- Collectable (RTTI 11Collectable; shared by Sun/Coin/Gem/Plantfood/Sprout/Ticket/Mint) ----
+static constexpr uintptr_t Collectable_Update        = 0x64f0fc; // void(Collectable*) vtbl slot 0xe8
+static constexpr uintptr_t Collectable_vt_Activate   = 0x198;    // vtbl slot: fires the event Board::OnCollectableCollected (0xa9c5cc) handles
+static constexpr uintptr_t Collectable_fld_flags     = 0x88;     // 0x10 destroying, 0x20 collected, 0x40 not collectable
+static constexpr uintptr_t Collectable_fld_state     = 0x90;     // 1 = collected
+static constexpr uintptr_t Collectable_fld_moveState = 0x168;    // 3/4/5 = scripted move to bank
 
 }  // namespace off

@@ -57,6 +57,8 @@ enum FeatureId : int {
     F_ADD_SPROUTS,
     F_FREE_SHOP,
     F_UNLOCK_ALL,
+    F_IRON_MULT,
+    F_ADD_IRON,
     F_COUNT
 };
 
@@ -79,7 +81,7 @@ static const Feature kFeatures[] = {
     {F_ZOMBIE_SPEED,      'S', "Multipliers", "Zombie Speed (0 = freeze)",   0, 5,  1, true},
     {F_GAME_SPEED,        'S', "Multipliers", "Global Game Speed",           1, 8,  1, false},
     {F_FREE_PLANTING,     'T', "In-Level Cheats", "Free Planting (0 Sun Cost)", 0, 1, 0, true},
-    {F_AUTO_COLLECT,      'T', "In-Level Cheats", "Auto-Collect Sun & Coins", 0, 1, 0, false},
+    {F_AUTO_COLLECT,      'T', "In-Level Cheats", "Auto-Collect Sun & Coins", 0, 1, 0, true},
     {F_GOD_MODE,          'T', "In-Level Cheats", "God Mode (Invincible Plants)", 0, 1, 0, true},
     {F_INFINITE_PLANTFOOD,'T', "In-Level Cheats", "Infinite Plant Food",     0, 1, 0, true},
     {F_PLANT_EVERYWHERE,  'T', "In-Level Cheats", "Plant Everywhere",        0, 1, 0, false},
@@ -90,6 +92,8 @@ static const Feature kFeatures[] = {
     {F_ADD_COINS,         'B', "Profile & Currencies", "Add 50,000 Coins",   0, 1, 0, true},
     {F_ADD_GEMS,          'B', "Profile & Currencies", "Add 500 Gems",       0, 1, 0, true},
     {F_ADD_SPROUTS,       'B', "Profile & Currencies", "Add 50 Sprouts",     0, 1, 0, true},
+    {F_IRON_MULT,         'S', "Profile & Currencies", "Iron Hands Multiplier", 1, 20, 1, true},
+    {F_ADD_IRON,          'B', "Profile & Currencies", "Add 100 Iron Hands", 0, 1, 0, true},
     {F_FREE_SHOP,         'T', "Profile & Currencies", "Free Shop / Spend Gems = 0", 0, 1, 0, true},
     {F_UNLOCK_ALL,        'T', "Profile & Currencies", "Unlock All Plants & Costumes", 0, 1, 0, false},
 };
@@ -158,6 +162,7 @@ static bool h_Board_HasEnoughSun(void* board, int cost) {
 static void (*o_PlayerInfo_AddCoins)(void*, int);
 static void (*o_PlayerInfo_AddGems)(void*, int, bool);
 static void (*o_PlayerInfo_AddSprouts)(void*, int);
+static void (*o_PlayerInfo_AddTickets)(void*, int, bool);
 static void (*o_Zombie_TakeDamage)(void*, void*);
 
 static std::atomic<float> g_killAllUntil{-1.0f};
@@ -170,6 +175,8 @@ static void runPendingActions() {
         o_PlayerInfo_AddGems(pi, 500, true);
     if (g_pending[F_ADD_SPROUTS].exchange(0) && (pi = playerInfo()))
         o_PlayerInfo_AddSprouts(pi, 50);
+    if (g_pending[F_ADD_IRON].exchange(0) && (pi = playerInfo()))
+        o_PlayerInfo_AddTickets(pi, 100, true);
 }
 
 static void (*o_Board_Update)(void*);
@@ -287,6 +294,31 @@ static void h_PlayerInfo_AddCoins(void* pi, int amount) {
     o_PlayerInfo_AddCoins(pi, amount);
 }
 
+static void h_PlayerInfo_AddTickets(void* pi, int amount, bool flag) {
+    int m = V(F_IRON_MULT);
+    if (amount > 0 && m > 1) {
+        long long v = (long long)amount * m;
+        amount = v > 0x3fffffff ? 0x3fffffff : (int)v;
+    }
+    o_PlayerInfo_AddTickets(pi, amount, flag);
+}
+
+// Collectable ----------------------------------------------------------------------------
+// Auto-collect = what a tap does: Collectable vtbl[0x198] fires the event that
+// Board::OnCollectableCollected (0xa9c5cc) handles (award + fly to bank).
+static void (*o_Collectable_Update)(void*);
+static void h_Collectable_Update(void* c) {
+    o_Collectable_Update(c);
+    if (!c || !V(F_AUTO_COLLECT)) return;
+    uint32_t flags = FLD<uint32_t>(c, off::Collectable_fld_flags);
+    if (flags & (0x10 | 0x20 | 0x40)) return;               // destroying / collected / not collectable
+    if (FLD<int>(c, off::Collectable_fld_state) == 1) return;  // already collected
+    int mv = FLD<int>(c, off::Collectable_fld_moveState);
+    if (mv >= 3) return;                                     // already flying to a bank
+    void** vtbl = *reinterpret_cast<void***>(c);
+    reinterpret_cast<void (*)(void*)>(vtbl[off::Collectable_vt_Activate / sizeof(void*)])(c);
+}
+
 static void (*o_PlayerInfo_SpendGems)(void*, int);
 static void h_PlayerInfo_SpendGems(void* pi, int amount) {
     if (V(F_FREE_SHOP)) amount = 0;
@@ -334,9 +366,36 @@ static int phdrCb(struct dl_phdr_info* info, size_t, void* data) {
     return 1;
 }
 
+// libSnowie.so patches libPVZ2.so with And64InlineHook. When its replacement is within
+// +-128 MB it writes ONE `B replacement` and its trampoline resumes at target+4; else it writes
+// [NOP] LDR X17,#8 / BR X17 / .quad. A second inline patch at the same address would overwrite
+// the instructions Snowie resumes into, and the game crashes on the first call (v1 bug on
+// Plant::Update and Plant::TakeDamage). So when the target is already patched, hook Snowie's
+// replacement instead: game -> Snowie stub -> our hook -> Snowie logic -> original.
+static uintptr_t resolveChained(uintptr_t addr, const char* name) {
+    for (int depth = 0; depth < 4; depth++) {
+        const uint32_t* p = reinterpret_cast<const uint32_t*>(addr);
+        uint32_t i0 = p[0];
+        uintptr_t next = 0;
+        if ((i0 & 0xFC000000u) == 0x14000000u) {                 // B imm26
+            int64_t imm = (int64_t)(int32_t)(i0 << 6) >> 6;
+            next = addr + imm * 4;
+        } else {
+            int k = (i0 == 0xD503201Fu) ? 1 : 0;                  // optional NOP for alignment
+            if (p[k] == 0x58000051u && p[k + 1] == 0xD61F0220u)   // LDR X17,#8 ; BR X17
+                next = *reinterpret_cast<const uintptr_t*>(&p[k + 2]);
+        }
+        if (!next) return addr;
+        LOGI("%s: target %p already patched (libSnowie?), chaining at %p", name,
+             reinterpret_cast<void*>(addr), reinterpret_cast<void*>(next));
+        addr = next;
+    }
+    return addr;
+}
+
 template <typename F>
 static bool hook(uintptr_t off, F replace, F* orig, const char* name) {
-    void* addr = reinterpret_cast<void*>(A(off));
+    void* addr = reinterpret_cast<void*>(resolveChained(A(off), name));
     int r = DobbyHook(addr, reinterpret_cast<dobby_dummy_func_t>(replace),
                       reinterpret_cast<dobby_dummy_func_t*>(orig));
     if (r != 0 || *orig == nullptr) {
@@ -384,6 +443,8 @@ static void* initThread(void*) {
     hook(off::PlayerInfo_AddCoins, h_PlayerInfo_AddCoins, &o_PlayerInfo_AddCoins, "PlayerInfo::AddCoins");
     hook(off::PlayerInfo_SpendGems, h_PlayerInfo_SpendGems, &o_PlayerInfo_SpendGems, "PlayerInfo::SpendGems");
     hook(off::PlayerInfo_SpendCoins, h_PlayerInfo_SpendCoins, &o_PlayerInfo_SpendCoins, "PlayerInfo::SpendCoins");
+    hook(off::PlayerInfo_AddTickets, h_PlayerInfo_AddTickets, &o_PlayerInfo_AddTickets, "PlayerInfo::AddTickets");
+    hook(off::Collectable_Update, h_Collectable_Update, &o_Collectable_Update, "Collectable::Update");
     // Called, not hooked:
     o_PlayerInfo_AddGems = reinterpret_cast<void (*)(void*, int, bool)>(A(off::PlayerInfo_AddGems));
     o_PlayerInfo_AddSprouts = reinterpret_cast<void (*)(void*, int)>(A(off::PlayerInfo_AddSprouts));
