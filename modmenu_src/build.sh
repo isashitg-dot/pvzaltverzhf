@@ -54,7 +54,8 @@ N=2; while [ -d "$W/smali_classes$N" ]; do N=$((N+1)); done
 mkdir -p "$W/smali_classes$N" && cp -r "$WORK/smali_mod/." "$W/smali_classes$N/"
 cp "$WORK/libAltverZMod.so" "$W/lib/$ABI/libAltverZMod.so"
 python3 "$HERE/tools/inject_smali.py" "$W"
-java -jar "$APKTOOL_JAR" b "$W" -o "$WORK/altverz_unsigned.apk" --use-aapt2 >/dev/null
+# apktool >= 2.10 uses aapt2 by default; the old --use-aapt2 flag no longer exists.
+java -jar "$APKTOOL_JAR" b "$W" -o "$WORK/altverz_unsigned.apk" >/dev/null
 
 # 5. Align + sign -----------------------------------------------------------------------
 KS="${KEYSTORE:-$WORK/altverz_mod.keystore}"
